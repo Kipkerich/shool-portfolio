@@ -79,10 +79,6 @@
                 <span class="font-weight-bold text-dark">{{ course.level }}</span>
               </li>
               <li class="d-flex justify-content-between py-3" style="border-bottom: 1px solid #e2e8f0;">
-                <span class="text-muted"><i class="fa fa-credit-card"></i> Application Fee:</span>
-                <span class="font-weight-bold" style="color: #956c34; font-size: 1.1rem;">KES {{ course.application_fee|floatformat:2 }}</span>
-              </li>
-              <li class="d-flex justify-content-between py-3" style="border-bottom: 1px solid #e2e8f0;">
                 <span class="text-muted"><i class="fa fa-calendar"></i> Intake status:</span>
                 {% if course.is_open %}
                 <span class="badge badge-success font-weight-bold px-3 py-1" style="background-color: #22c55e; color: #ffffff; border-radius: 10px;">OPEN</span>
