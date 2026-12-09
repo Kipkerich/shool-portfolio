@@ -1,26 +1,39 @@
 from django.contrib import admin
-from .models import Blog, FAQ, Course, ApplicationField, ApplicationSubmission
+from .models import Blog, FAQ, Course, ApplicationSettings, ApplicationSubmission
 
 @admin.register(Course)
 class CourseAdmin(admin.ModelAdmin):
-    list_display = ('title', 'level', 'application_fee', 'is_open')
+    list_display = ('title', 'level', 'is_open')
     search_fields = ('title', 'description')
     list_filter = ('level', 'is_open')
     list_editable = ('is_open',)
 
-@admin.register(ApplicationField)
-class ApplicationFieldAdmin(admin.ModelAdmin):
-    list_display = ('label', 'field_type', 'required', 'order')
-    search_fields = ('label',)
-    list_filter = ('field_type', 'required')
-    ordering = ('order', 'id')
+@admin.register(ApplicationSettings)
+class ApplicationSettingsAdmin(admin.ModelAdmin):
+    """One row only: the address that receives every new application."""
+    list_display = ('notification_email',)
+
+    def has_add_permission(self, request):
+        return not ApplicationSettings.objects.exists()
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 @admin.register(ApplicationSubmission)
 class ApplicationSubmissionAdmin(admin.ModelAdmin):
-    list_display = ('course', 'submitted_at', 'paid', 'payment_reference', 'amount_paid')
-    list_filter = ('paid', 'submitted_at', 'course')
-    search_fields = ('payment_reference', 'data')
-    readonly_fields = ('submitted_at',)
+    list_display = ('full_name', 'course', 'email', 'phone', 'submitted_at', 'email_sent')
+    list_filter = ('course', 'submitted_at', 'email_sent')
+    search_fields = ('full_name', 'email', 'phone', 'national_id', 'kin_name')
+    readonly_fields = ('submitted_at', 'email_sent')
+    date_hierarchy = 'submitted_at'
+    fieldsets = (
+        (None, {'fields': ('course', 'submitted_at', 'email_sent')}),
+        ('Personal details', {'fields': (
+            'full_name', 'email', 'phone', 'date_of_birth', 'gender', 'national_id', 'address')}),
+        ('Next of kin', {'fields': (
+            'kin_name', 'kin_relationship', 'kin_phone', 'kin_email', 'kin_address')}),
+        ('Legacy data', {'fields': ('data',), 'classes': ('collapse',)}),
+    )
 
 @admin.register(Blog)
 class BlogAdmin(admin.ModelAdmin):

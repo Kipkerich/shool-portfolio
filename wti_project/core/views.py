@@ -1,6 +1,15 @@
+import csv
+
+from django.contrib.admin.views.decorators import staff_member_required
+from django.core.mail import send_mail
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import HttpResponse
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import HttpResponseBadRequest
-from .models import Blog, FAQ, Course, ApplicationField, ApplicationSubmission
+
+from .emails import send_application_email
+from .forms import NextOfKinForm, PersonalDetailsForm
+from .models import Blog, FAQ, Course, ApplicationSubmission
 
 def home_view(request):
     blogs = Blog.objects.all()[:3]  # original static page had exactly 3 blogs on the home page
@@ -25,72 +34,46 @@ def course_detail_view(request, course_id):
 
 def apply_view(request, course_id):
     course = get_object_or_404(Course, id=course_id)
-    fields = ApplicationField.objects.all()
 
     if not course.is_open:
         return render(request, 'core/apply.html', {
             'course': course,
-            'fields': fields,
-            'error': "Applications for this course are currently closed."
+            'error': "Applications for this course are currently closed.",
         })
 
     if request.method == 'POST':
-        # Gather all dynamic form field submissions
-        data = {}
-        for field in fields:
-            value = request.POST.get(f'field_{field.id}', '').strip()
-            data[field.label] = value
+        personal_form = PersonalDetailsForm(request.POST)
+        kin_form = NextOfKinForm(request.POST)
 
-        # Save submission
-        submission = ApplicationSubmission.objects.create(
-            course=course,
-            data=data,
-            paid=False
-        )
-
-        # If application_fee is 0 or no paystack public key is set, mark as paid automatically and redirect
-        if course.application_fee <= 0 or not course.paystack_public_key:
-            submission.paid = True
-            submission.save()
+        if personal_form.is_valid() and kin_form.is_valid():
+            submission = ApplicationSubmission.objects.create(
+                course=course,
+                **personal_form.cleaned_data,
+                **kin_form.cleaned_data,
+            )
+            if send_application_email(submission):
+                submission.email_sent = True
+                submission.save(update_fields=['email_sent'])
             return redirect('application_success', course_id=course.id)
+    else:
+        personal_form = PersonalDetailsForm()
+        kin_form = NextOfKinForm()
 
-        # Otherwise, render application payment transition page with Paystack inline variables
-        student_email = data.get('Email Address') or data.get('Email') or 'applicant@wamatraininginstitute.ac.ke'
-        return render(request, 'core/payment_paystack.html', {
-            'course': course,
-            'submission': submission,
-            'student_email': student_email,
-            'amount_kobo': int(course.application_fee * 100),
-            'paystack_public_key': course.paystack_public_key
-        })
-
-    return render(request, 'core/apply.html', {'course': course, 'fields': fields})
-
-def payment_callback_view(request, course_id):
-    course = get_object_or_404(Course, id=course_id)
-    reference = request.GET.get('reference')
-    submission_id = request.GET.get('submission_id')
-
-    if not reference or not submission_id:
-        return HttpResponseBadRequest("Missing reference or submission_id parameter.")
-
-    submission = get_object_or_404(ApplicationSubmission, id=submission_id, course=course)
-    submission.paid = True
-    submission.payment_reference = reference
-    submission.amount_paid = course.application_fee
-    submission.save()
-
-    return redirect('application_success', course_id=course.id)
+    return render(request, 'core/apply.html', {
+        'course': course,
+        'personal_form': personal_form,
+        'kin_form': kin_form,
+        # lets the template open the section that contains the first error
+        'error_step': 1 if personal_form.errors else (2 if kin_form.errors else None),
+    })
 
 def application_success_view(request, course_id):
     course = get_object_or_404(Course, id=course_id)
-    return render(request, 'core/payment_success.html', {'course': course})
+    return render(request, 'core/application_success.html', {'course': course})
 
 def blog_view(request):
     blogs = Blog.objects.all()
     return render(request, 'core/blog.html', {'blogs': blogs})
-
-from django.core.mail import send_mail
 
 def contact_view(request):
     if request.method == 'POST':
@@ -124,3 +107,65 @@ def contact_view(request):
             })
 
     return render(request, 'core/contact.html')
+
+
+# --- Staff-only: applications overview -------------------------------------
+
+def _filtered_applications(request):
+    applications = ApplicationSubmission.objects.select_related('course')
+    course_id = request.GET.get('course', '').strip()
+    query = request.GET.get('q', '').strip()
+    if course_id.isdigit():
+        applications = applications.filter(course_id=course_id)
+    if query:
+        applications = applications.filter(
+            Q(full_name__icontains=query)
+            | Q(email__icontains=query)
+            | Q(phone__icontains=query)
+            | Q(national_id__icontains=query)
+        )
+    return applications, course_id, query
+
+
+def _csv_safe(value):
+    """Stop spreadsheet apps from running user input that starts like a formula."""
+    value = '' if value is None else str(value)
+    return "'" + value if value[:1] in ('=', '+', '-', '@') else value
+
+
+@staff_member_required
+def application_list_view(request):
+    applications, course_id, query = _filtered_applications(request)
+
+    if request.GET.get('export') == 'csv':
+        response = HttpResponse(content_type='text/csv')
+        response['Content-Disposition'] = 'attachment; filename="applications.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            'Submitted', 'Course', 'Full name', 'Email', 'Phone', 'Date of birth',
+            'Gender', 'ID / birth cert no.', 'Residence', 'Next of kin',
+            'Relationship', 'Kin phone', 'Kin email', 'Kin address',
+        ])
+        for a in applications:
+            writer.writerow([_csv_safe(v) for v in (
+                a.submitted_at.strftime('%Y-%m-%d %H:%M'), a.course.title, a.full_name,
+                a.email, a.phone, a.date_of_birth, a.get_gender_display(), a.national_id,
+                a.address, a.kin_name, a.kin_relationship, a.kin_phone, a.kin_email,
+                a.kin_address,
+            )])
+        return response
+
+    page = Paginator(applications, 25).get_page(request.GET.get('page'))
+    return render(request, 'core/application_list.html', {
+        'page': page,
+        'total': page.paginator.count,
+        'courses': Course.objects.all(),
+        'selected_course': course_id,
+        'query': query,
+    })
+
+
+@staff_member_required
+def application_detail_view(request, pk):
+    application = get_object_or_404(ApplicationSubmission.objects.select_related('course'), pk=pk)
+    return render(request, 'core/application_detail.html', {'a': application})

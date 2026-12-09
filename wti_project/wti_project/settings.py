@@ -123,4 +123,15 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
 
 # Email Configuration for Contact Form
-EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
+# Defaults to printing emails in the terminal; set these env vars in production
+# (e.g. EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend).
+EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
+EMAIL_HOST = os.environ.get('EMAIL_HOST', '')
+EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))
+EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
+EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
+EMAIL_USE_TLS = os.environ.get('EMAIL_USE_TLS', 'True') == 'True'
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'noreply@wamatraininginstitute.ac.ke')
+
+# Used for new applications until an admin sets one under Admin > Application settings.
+APPLICATIONS_FALLBACK_EMAIL = 'wamatraininginstitute@gmail.com'

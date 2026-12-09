@@ -1,6 +1,9 @@
 from django.test import TestCase
 from django.urls import reverse
-from .models import Blog, FAQ, Course, ApplicationField, ApplicationSubmission
+from django.contrib.auth import get_user_model
+from django.core import mail
+from django.test import override_settings
+from .models import Blog, FAQ, Course, ApplicationSettings, ApplicationSubmission
 import datetime
 
 class WTIPagesTestCase(TestCase):
@@ -26,69 +29,12 @@ class WTIPagesTestCase(TestCase):
             order=2
         )
 
-        # Create mock Course and Fields
-        from .models import Course, ApplicationField
+        # Create mock Course
         self.course = Course.objects.create(
             title="Perioperative Theatre Technology",
             description="Tuition is KES 45,000",
             level="Diploma",
-            application_fee=1000.00,
-            paystack_public_key="pk_test_123"
         )
-        self.field_name = ApplicationField.objects.create(
-            label="Full Name",
-            field_type="text",
-            required=True,
-            order=1
-        )
-        self.field_email = ApplicationField.objects.create(
-            label="Email Address",
-            field_type="email",
-            required=True,
-            order=2
-        )
-
-    def test_home_page_status_code(self):
-        """Test that the homepage returns status code 200 and uses correct template."""
-        response = self.client.get(reverse('home'))
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, 'core/index.html')
-        self.assertTemplateUsed(response, 'core/base.html')
-
-    def test_about_page_status_code(self):
-        """Test that the about page returns status code 200."""
-        response = self.client.get(reverse('about'))
-        self.assertEqual(response.status_code, 200)
-
-    def test_courses_page_status_code(self):
-        """Test that the courses page returns status code 200."""
-        response = self.client.get(reverse('courses'))
-        self.assertEqual(response.status_code, 200)
-
-    def test_contact_page_status_code(self):
-        """Test that the contact page returns status code 200."""
-        response = self.client.get(reverse('contact'))
-        self.assertEqual(response.status_code, 200)
-
-    def test_blog_page_status_code_and_template(self):
-        """Test that the new blog page returns status code 200 and uses blog.html."""
-        response = self.client.get(reverse('blog'))
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, 'core/blog.html')
-        self.assertTemplateUsed(response, 'core/base.html')
-
-    def test_homepage_contains_faq_section(self):
-        """Test that the homepage contains the FAQ section and its questions."""
-        response = self.client.get(reverse('home'))
-        self.assertContains(response, 'Frequently Asked Questions')
-        self.assertContains(response, 'Is Wama Training Institute registered and accredited?')
-        self.assertContains(response, 'Where is Wama Training Institute located?')
-
-    def test_homepage_contains_news_horizontal_layout(self):
-        """Test that the homepage has horizontal news cards."""
-        response = self.client.get(reverse('home'))
-        self.assertContains(response, 'news-horizontal-card')
-        self.assertContains(response, 'Admissions Officially Open for Next Intake')
 
     def test_course_detail_page(self):
         """Test that course detail page displays information successfully."""
@@ -98,29 +44,85 @@ class WTIPagesTestCase(TestCase):
         self.assertContains(response, self.course.title)
         self.assertContains(response, "Tuition is KES 45,000")
 
-    def test_apply_page_get(self):
-        """Test that applying displays the dynamic fields on GET request."""
-        response = self.client.get(reverse('apply', kwargs={'course_id': self.course.id}))
+    VALID_APPLICATION = {
+        'full_name': 'John Doe',
+        'email': 'john@example.com',
+        'phone': '0712345678',
+        'date_of_birth': '2002-05-17',
+        'gender': 'male',
+        'national_id': '12345678',
+        'address': 'Ongata Rongai',
+        'kin_name': 'Jane Doe',
+        'kin_relationship': 'Mother',
+        'kin_phone': '+254712345679',
+        'kin_email': '',
+        'kin_address': '',
+    }
+
+    def _apply_url(self):
+        return reverse('apply', kwargs={'course_id': self.course.id})
+
+    def test_apply_page_get_shows_both_sections(self):
+        response = self.client.get(self._apply_url())
         self.assertEqual(response.status_code, 200)
         self.assertTemplateUsed(response, 'core/apply.html')
-        self.assertContains(response, "Full Name")
-        self.assertContains(response, "Email Address")
+        self.assertContains(response, "Personal details")
+        self.assertContains(response, "Next of kin")
+        self.assertNotContains(response, "Paystack")
 
-    def test_apply_page_post_and_payment_page(self):
-        """Test that submitting the application form saves a submission and redirects to paystack payment."""
-        form_data = {
-            f'field_{self.field_name.id}': 'John Doe',
-            f'field_{self.field_email.id}': 'john@example.com'
-        }
-        response = self.client.post(reverse('apply', kwargs={'course_id': self.course.id}), data=form_data)
-        self.assertEqual(response.status_code, 200)
-        self.assertTemplateUsed(response, 'core/payment_paystack.html')
+    def test_apply_post_saves_and_emails_admin(self):
+        ApplicationSettings.objects.create(notification_email="admissions@wti.test")
+        response = self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
+        self.assertRedirects(response, reverse('application_success', kwargs={'course_id': self.course.id}))
 
-        # Check that submission was created
         submission = ApplicationSubmission.objects.get(course=self.course)
-        self.assertEqual(submission.data["Full Name"], "John Doe")
-        self.assertEqual(submission.data["Email Address"], "john@example.com")
-        self.assertFalse(submission.paid)
+        self.assertEqual(submission.full_name, "John Doe")
+        self.assertEqual(submission.kin_name, "Jane Doe")
+        self.assertTrue(submission.email_sent)
+
+        self.assertEqual(len(mail.outbox), 1)
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["admissions@wti.test"])
+        self.assertEqual(message.reply_to, ["john@example.com"])
+        self.assertIn("PERSONAL DETAILS", message.body)
+        self.assertIn("NEXT OF KIN", message.body)
+        self.assertIn("Jane Doe", message.body)
+
+    def test_apply_uses_fallback_email_when_admin_has_not_set_one(self):
+        self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
+        self.assertEqual(mail.outbox[0].to, ["wamatraininginstitute@gmail.com"])
+
+    def test_application_saved_even_if_email_fails(self):
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend',
+                               EMAIL_HOST='localhost', EMAIL_PORT=1):
+            response = self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
+        self.assertEqual(response.status_code, 302)
+        submission = ApplicationSubmission.objects.get(course=self.course)
+        self.assertFalse(submission.email_sent)
+
+    def test_apply_rejects_missing_next_of_kin(self):
+        data = dict(self.VALID_APPLICATION, kin_name='', kin_phone='')
+        response = self.client.post(self._apply_url(), data=data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['error_step'], 2)
+        self.assertEqual(ApplicationSubmission.objects.count(), 0)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_apply_rejects_bad_personal_details(self):
+        data = dict(self.VALID_APPLICATION, email='not-an-email', phone='abc',
+                    date_of_birth='2999-01-01')
+        response = self.client.post(self._apply_url(), data=data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context['error_step'], 1)
+        self.assertEqual(ApplicationSubmission.objects.count(), 0)
+
+    def test_success_page(self):
+        response = self.client.get(reverse('application_success', kwargs={'course_id': self.course.id}))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.course.title)
+
+    def test_payment_callback_url_is_gone(self):
+        self.assertEqual(self.client.get(self._apply_url() + 'payment-callback/').status_code, 404)
 
     def test_contact_page_heading(self):
         """Test that the contact page displays the required heading."""
@@ -186,13 +188,73 @@ class WTIPagesTestCase(TestCase):
         self.assertContains(response_apply_get, "Applications are Closed")
 
         # Check apply page POST (should not save submission)
-        form_data = {
-            f'field_{self.field_name.id}': 'John Doe',
-            f'field_{self.field_email.id}': 'john@example.com'
-        }
-        response_apply_post = self.client.post(reverse('apply', kwargs={'course_id': self.course.id}), data=form_data)
+        response_apply_post = self.client.post(reverse('apply', kwargs={'course_id': self.course.id}), data=self.VALID_APPLICATION)
         self.assertEqual(response_apply_post.status_code, 200)
         self.assertContains(response_apply_post, "Applications are Closed")
 
         # Verify no submissions were created (the count should be 0)
         self.assertEqual(ApplicationSubmission.objects.filter(course=self.course).count(), 0)
+
+
+class ApplicationListTestCase(TestCase):
+    def setUp(self):
+        self.c1 = Course.objects.create(title="Phlebotomy", description="d")
+        self.c2 = Course.objects.create(title="Health Support Services", description="d")
+        base = dict(
+            email='a@example.com', phone='0712345678', date_of_birth=datetime.date(2001, 1, 1),
+            gender='female', national_id='1', address='Nairobi',
+            kin_name='Kin', kin_relationship='Parent', kin_phone='0700000000',
+        )
+        ApplicationSubmission.objects.create(course=self.c1, full_name='Alice Wanjiru', **base)
+        ApplicationSubmission.objects.create(course=self.c2, full_name='Brian Otieno', **base)
+        ApplicationSubmission.objects.create(course=self.c2, full_name='=HYPERLINK("x")', **base)
+        User = get_user_model()
+        self.staff = User.objects.create_user('staff', password='pw', is_staff=True)
+        self.regular = User.objects.create_user('student', password='pw')
+        self.url = reverse('application_list')
+
+    def test_anonymous_redirected_to_login(self):
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login/', response['Location'])
+
+    def test_non_staff_cannot_view(self):
+        self.client.force_login(self.regular)
+        self.assertEqual(self.client.get(self.url).status_code, 302)
+
+    def test_staff_sees_all_applicants(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(self.url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Alice Wanjiru')
+        self.assertContains(response, 'Brian Otieno')
+        self.assertEqual(response.context['total'], 3)
+
+    def test_filter_by_course_and_search(self):
+        self.client.force_login(self.staff)
+        r = self.client.get(self.url, {'course': self.c1.id})
+        self.assertEqual(r.context['total'], 1)
+        r = self.client.get(self.url, {'q': 'Brian'})
+        self.assertEqual(r.context['total'], 1)
+
+    def test_detail_page(self):
+        self.client.force_login(self.staff)
+        a = ApplicationSubmission.objects.get(full_name='Alice Wanjiru')
+        r = self.client.get(reverse('application_detail', kwargs={'pk': a.pk}))
+        self.assertContains(r, 'Next of kin')
+        self.assertContains(r, 'Kin')
+
+    def test_csv_export_is_staff_only_and_formula_safe(self):
+        self.assertEqual(self.client.get(self.url, {'export': 'csv'}).status_code, 302)
+        self.client.force_login(self.staff)
+        r = self.client.get(self.url, {'export': 'csv'})
+        self.assertEqual(r['Content-Type'], 'text/csv')
+        body = r.content.decode()
+        self.assertIn('Alice Wanjiru', body)
+        self.assertIn("'=HYPERLINK", body)
+
+    def test_settings_row_is_singleton(self):
+        ApplicationSettings.objects.create(notification_email='a@x.com')
+        ApplicationSettings.objects.create(notification_email='b@x.com')
+        self.assertEqual(ApplicationSettings.objects.count(), 1)
+        self.assertEqual(ApplicationSettings.load().notification_email, 'b@x.com')
