@@ -1,11 +1,30 @@
-from django.db import models
+import secrets
 
-class Blog(models.Model):
+from django.core.validators import FileExtensionValidator
+from django.db import models
+from django.templatetags.static import static
+
+REFERENCE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no look-alikes (0/O, 1/I)
+
+
+class ImageSourceMixin:
+    """Gives templates one `image_url`: uploaded image first, then static path, else ''."""
+
+    @property
+    def image_url(self):
+        if self.image:
+            return self.image.url
+        if self.image_path:
+            return static(self.image_path)
+        return ""
+
+
+class Blog(ImageSourceMixin, models.Model):
     title = models.CharField(max_length=200)
     category = models.CharField(max_length=100, default='General')
     date = models.DateField(null=True, blank=True)
     content = models.TextField()
-    image = models.FileField(upload_to='blogs/', null=True, blank=True, help_text="Upload blog image")
+    image = models.ImageField(upload_to='blogs/', null=True, blank=True, help_text="Upload blog image")
     image_path = models.CharField(max_length=200, blank=True, null=True, help_text="Path to static image (optional, e.g. 'images/blog-1.jpg')")
 
     def __str__(self):
@@ -26,7 +45,7 @@ class FAQ(models.Model):
         ordering = ['order', 'id']
 
 
-class Course(models.Model):
+class Course(ImageSourceMixin, models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField()
     level = models.CharField(
@@ -34,7 +53,7 @@ class Course(models.Model):
         default="Level 5 & 6",
         help_text="e.g. Level 5 & 6, Short Course",
     )
-    image = models.FileField(
+    image = models.ImageField(
         upload_to="courses/",
         blank=True,
         null=True,
@@ -50,6 +69,7 @@ class Course(models.Model):
         upload_to="fees/",
         blank=True,
         null=True,
+        validators=[FileExtensionValidator(allowed_extensions=["pdf"])],
         help_text="Upload PDF of the school fees structure",
     )
     fees_structure_text = models.TextField(
@@ -62,6 +82,9 @@ class Course(models.Model):
         verbose_name="Application Status (Open/Closed)",
         help_text="Toggle whether applications are currently open or closed for this course.",
     )
+
+    class Meta:
+        ordering = ["title"]
 
     def __str__(self):
         return self.title
@@ -97,7 +120,16 @@ class ApplicationSubmission(models.Model):
         ("male", "Male"),
         ("other", "Other / prefer not to say"),
     ]
+    KCSE_GRADE_CHOICES = [
+        (g, g) for g in ("A", "A-", "B+", "B", "B-", "C+", "C", "C-", "D+", "D", "D-", "E")
+    ]
 
+    reference = models.CharField(
+        max_length=20,
+        unique=True,
+        editable=False,
+        help_text="Unique application reference given to the applicant, e.g. WTI-2026-K7M2QX.",
+    )
     course = models.ForeignKey(
         Course,
         on_delete=models.CASCADE,
@@ -115,6 +147,9 @@ class ApplicationSubmission(models.Model):
         "ID / birth certificate number", max_length=50, blank=True, default=""
     )
     address = models.CharField("Residence (county / town)", max_length=255, blank=True, default="")
+    kcse_grade = models.CharField(
+        "KCSE mean grade", max_length=2, choices=KCSE_GRADE_CHOICES, blank=True, default=""
+    )
 
     # --- Section 2: next of kin ---
     kin_name = models.CharField("Next of kin: full name", max_length=200, default="")
@@ -135,7 +170,28 @@ class ApplicationSubmission(models.Model):
 
     class Meta:
         ordering = ["-submitted_at"]
+        indexes = [models.Index(fields=["course", "-submitted_at"])]
 
     def __str__(self):
         name = self.full_name or "Applicant"
-        return f"{name} - {self.course.title} ({self.submitted_at:%Y-%m-%d})"
+        return f"{self.reference} - {name} - {self.course.title}"
+
+    @staticmethod
+    def new_reference(year=None):
+        from django.utils import timezone
+
+        year = year or timezone.now().year
+        code = "".join(secrets.choice(REFERENCE_ALPHABET) for _ in range(6))
+        return f"WTI-{year}-{code}"
+
+    def save(self, *args, **kwargs):
+        if not self.reference:
+            # 32^6 combinations per year; retry on the (very unlikely) collision
+            for _ in range(10):
+                candidate = self.new_reference()
+                if not type(self).objects.filter(reference=candidate).exists():
+                    self.reference = candidate
+                    break
+            else:  # pragma: no cover
+                raise RuntimeError("Could not generate a unique application reference.")
+        super().save(*args, **kwargs)

@@ -24,6 +24,7 @@ def send_application_email(submission):
     s = submission
     body = (
         f"New application for: {s.course.title}\n"
+        f"Reference: {s.reference}\n"
         f"Submitted: {s.submitted_at:%d %b %Y %H:%M} UTC\n\n"
         "PERSONAL DETAILS\n"
         "----------------\n"
@@ -33,7 +34,8 @@ def send_application_email(submission):
         f"Date of birth: {s.date_of_birth:%d %b %Y}\n"
         f"Gender: {s.get_gender_display()}\n"
         f"ID / birth certificate no.: {s.national_id}\n"
-        f"Residence: {s.address}\n\n"
+        f"Residence: {s.address}\n"
+        f"KCSE mean grade: {s.kcse_grade}\n\n"
         "NEXT OF KIN\n"
         "-----------\n"
         f"Full name: {s.kin_name}\n"
@@ -43,7 +45,7 @@ def send_application_email(submission):
         f"Address: {s.kin_address or '-'}\n"
     )
     message = EmailMessage(
-        subject=f"New application: {s.full_name} - {s.course.title}",
+        subject=f"New application {s.reference}: {s.full_name} - {s.course.title}",
         body=body,
         from_email=settings.DEFAULT_FROM_EMAIL,
         to=[get_notification_email()],

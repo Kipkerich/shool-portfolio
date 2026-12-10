@@ -3,17 +3,18 @@
 {% block title %}{{ a.full_name|default:"Application" }} | Wama Training Institute{% endblock %}
 
 {% block content %}
-<section style="padding: 120px 0 60px; background-color: #f8fafc;">
+<section class="u-b0eee9">
   <div class="container">
     <a href="{% url 'application_list' %}">&laquo; All applications</a>
-    <div class="card border-0 shadow-sm p-4 p-md-5 mt-3" style="border-radius: 12px;">
-      <h2 style="color: #07244b; font-weight: 800;">{{ a.full_name|default:"Legacy application" }}</h2>
+    <div class="card border-0 shadow-sm p-4 p-md-5 mt-3 u-caa364">
+      <h2 class="u-510f71">{{ a.full_name|default:"Legacy application" }}</h2>
+      <p class="text-muted mb-1">Reference <strong>{{ a.reference }}</strong></p>
       <p class="text-muted">Applied for <strong>{{ a.course.title }}</strong> on {{ a.submitted_at|date:"d M Y, H:i" }}
         {% if not a.email_sent %}<span class="badge badge-warning ml-2">Notification email not sent</span>{% endif %}</p>
 
       <div class="row">
         <div class="col-md-6 mb-4">
-          <h4 style="color: #956c34; font-weight: 700;">Personal details</h4>
+          <h4 class="u-92390f">Personal details</h4>
           <dl class="mb-0">
             <dt>Email</dt><dd>{{ a.email|default:"-" }}</dd>
             <dt>Phone</dt><dd>{{ a.phone|default:"-" }}</dd>
@@ -21,10 +22,11 @@
             <dt>Gender</dt><dd>{{ a.get_gender_display|default:"-" }}</dd>
             <dt>ID / birth certificate no.</dt><dd>{{ a.national_id|default:"-" }}</dd>
             <dt>Residence</dt><dd>{{ a.address|default:"-" }}</dd>
+            <dt>KCSE mean grade</dt><dd>{{ a.kcse_grade|default:"-" }}</dd>
           </dl>
         </div>
         <div class="col-md-6 mb-4">
-          <h4 style="color: #956c34; font-weight: 700;">Next of kin</h4>
+          <h4 class="u-92390f">Next of kin</h4>
           <dl class="mb-0">
             <dt>Name</dt><dd>{{ a.kin_name|default:"-" }}</dd>
             <dt>Relationship</dt><dd>{{ a.kin_relationship|default:"-" }}</dd>
@@ -36,7 +38,7 @@
       </div>
 
       {% if a.data %}
-      <h4 style="color: #956c34; font-weight: 700;">Legacy answers</h4>
+      <h4 class="u-92390f">Legacy answers</h4>
       <dl>{% for k, v in a.data.items %}<dt>{{ k }}</dt><dd>{{ v|default:"-" }}</dd>{% endfor %}</dl>
       {% endif %}
     </div>

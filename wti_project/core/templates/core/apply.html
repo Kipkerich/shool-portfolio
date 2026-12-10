@@ -5,34 +5,34 @@
 
 {% block content %}
   <!-- Page Header -->
-  <section class="page-heading" style="background-image: url({% static 'images/courses-bg.jpg' %}); padding: 120px 0 80px; background-position: center; background-size: cover; position: relative;">
-      <div class="video-overlay" style="background-color: rgba(7, 36, 75, 0.85); position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1;"></div>
-      <div class="container" style="position: relative; z-index: 2;">
+  <section class="page-heading u-66b302">
+      <div class="video-overlay u-239fa4"></div>
+      <div class="container u-451423">
           <div class="row">
               <div class="col-md-12 text-center text-white">
-                  <span class="text-uppercase" style="letter-spacing: 2px; color: #f5a425; font-weight: 700; font-size: 0.9rem;">Application Form</span>
-                  <h1 style="font-weight: 800; font-size: 2.8rem; margin-top: 10px; margin-bottom: 15px;">Enrollment Application</h1>
-                  <p style="max-width: 600px; margin: 0 auto; font-size: 1.1rem; opacity: 0.9;">{{ course.title }}</p>
+                  <span class="text-uppercase u-2f34d2">Application Form</span>
+                  <h1 class="u-d5abad">Enrollment Application</h1>
+                  <p class="u-bbede3">{{ course.title }}</p>
               </div>
           </div>
       </div>
   </section>
 
   <!-- Application Form Content -->
-  <section class="section apply-form" style="padding: 80px 0; background-color: #f8fafc;">
+  <section class="section apply-form u-c60515">
     <div class="container">
       <div class="row">
         <div class="col-lg-8 mx-auto">
-          <div class="card border-0 shadow-sm p-4 p-md-5" style="border-radius: 12px; background-color: #ffffff;">
+          <div class="card border-0 shadow-sm p-4 p-md-5 u-4e8b92">
             <div class="form-header text-center mb-5">
-              <h2 style="color: #07244b; font-weight: 700; font-size: 1.8rem; margin-bottom: 10px;">Please Fill Out Your Information</h2>
-              <p class="text-muted" style="font-size: 0.95rem;">All fields marked with (*) are required. It takes two short steps: your details, then your next of kin.</p>
-              <div class="header-line" style="width: 50px; height: 3px; background-color: #f5a425; margin: 15px auto 0;"></div>
+              <h2 class="u-028fe0">Please Fill Out Your Information</h2>
+              <p class="text-muted u-4416db">All fields marked with (*) are required. It takes two short steps: your details, then your next of kin.</p>
+              <div class="header-line u-6f829d"></div>
             </div>
 
             {% if course.is_open %}
             <!-- Progress indicator -->
-            <div class="apply-steps d-flex justify-content-center mb-5" style="gap: 12px;">
+            <div class="apply-steps d-flex justify-content-center mb-5 u-2951b5">
               <div class="apply-step-pill" data-step-pill="1">1. Personal details</div>
               <div class="apply-step-pill" data-step-pill="2">2. Next of kin</div>
             </div>
@@ -41,33 +41,34 @@
               {% csrf_token %}
 
               <fieldset class="apply-section" data-step="1">
-                <legend style="color: #07244b; font-weight: 700; font-size: 1.3rem; margin-bottom: 25px;">Personal details</legend>
+                <legend class="u-93c55b">Personal details</legend>
                 {% for field in personal_form %}{% include 'core/_form_field.html' %}{% endfor %}
+                <div class="hp-field" aria-hidden="true">{{ personal_form.website }}</div>
                 <div class="form-action mt-4 apply-next-wrap">
-                  <button type="button" id="nextStep" class="btn btn-block text-white font-weight-bold py-3" style="background-color: #956c34; border-radius: 30px; font-size: 1.1rem; width: 100%;">
+                  <button type="button" id="nextStep" class="btn btn-block text-white font-weight-bold py-3 u-74471e">
                     Next: Next of kin <i class="fa fa-chevron-right ml-1"></i>
                   </button>
                 </div>
               </fieldset>
 
               <fieldset class="apply-section" data-step="2">
-                <legend style="color: #07244b; font-weight: 700; font-size: 1.3rem; margin: 10px 0 25px;">Next of kin details</legend>
+                <legend class="u-ec22c7">Next of kin details</legend>
                 {% for field in kin_form %}{% include 'core/_form_field.html' %}{% endfor %}
-                <div class="form-action mt-4 d-flex" style="gap: 12px;">
-                  <button type="button" id="prevStep" class="btn font-weight-bold py-3" style="background-color: #e2e8f0; color: #07244b; border-radius: 30px; flex: 0 0 35%;">
+                <div class="form-action mt-4 d-flex u-2951b5">
+                  <button type="button" id="prevStep" class="btn font-weight-bold py-3 u-6c1846">
                     <i class="fa fa-chevron-left mr-1"></i> Back
                   </button>
-                  <button type="submit" class="btn text-white font-weight-bold py-3" style="background-color: #956c34; border-radius: 30px; font-size: 1.1rem; flex: 1;">
+                  <button type="submit" class="btn text-white font-weight-bold py-3 u-41f42d">
                     Submit application <i class="fa fa-check ml-1"></i>
                   </button>
                 </div>
               </fieldset>
             </form>
             {% else %}
-            <div class="alert alert-danger text-center p-5" role="alert" style="border-radius: 12px; border: none; background-color: #fee2e2; color: #991b1b;">
-              <i class="fa fa-exclamation-triangle" style="font-size: 3rem; color: #dc2626; margin-bottom: 15px; display: block;"></i>
+            <div class="alert alert-danger text-center p-5 u-f57808" role="alert">
+              <i class="fa fa-exclamation-triangle u-7194a3"></i>
               <h3 class="font-weight-bold mb-3">Applications are Closed</h3>
-              <p class="mb-0" style="font-size: 1.1rem; line-height: 1.6;">Applications for the <strong>{{ course.title }}</strong> program are currently closed. Please check back later or contact the admissions office for more information.</p>
+              <p class="mb-0 u-42216e">Applications for the <strong>{{ course.title }}</strong> program are currently closed. Please check back later or contact the admissions office for more information.</p>
             </div>
             {% endif %}
           </div>
@@ -78,20 +79,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<style>
-  .apply-step-pill { padding: 8px 18px; border-radius: 30px; background: #e2e8f0; color: #64748b; font-weight: 600; font-size: 0.85rem; }
-  .apply-step-pill.active { background: #07244b; color: #fff; }
-  .apply-section { border: 0; padding: 0; margin: 0; }
-  .apply-wizard .apply-section { display: none; }
-  .apply-wizard .apply-section.active { display: block; }
-  .apply-steps { display: none !important; }
-  .apply-wizard .apply-steps { display: flex !important; }
-  #prevStep { display: none; }
-  .apply-wizard #prevStep { display: block; }
-  /* without JavaScript both sections show, so the Next button is not needed */
-  .apply-next-wrap { display: none; }
-  .apply-wizard .apply-next-wrap { display: block; }
-</style>
 <script>
   (function () {
     var form = document.getElementById('applyForm');

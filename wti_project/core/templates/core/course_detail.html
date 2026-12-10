@@ -5,59 +5,59 @@
 
 {% block content %}
   <!-- Page Header -->
-  <section class="page-heading" style="background-image: url({% static 'images/courses-bg.jpg' %}); padding: 120px 0 80px; background-position: center; background-size: cover; position: relative;">
-      <div class="video-overlay" style="background-color: rgba(7, 36, 75, 0.85); position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 1;"></div>
-      <div class="container" style="position: relative; z-index: 2;">
+  <section class="page-heading u-66b302">
+      <div class="video-overlay u-239fa4"></div>
+      <div class="container u-451423">
           <div class="row">
               <div class="col-md-12 text-center text-white">
-                  <span class="text-uppercase" style="letter-spacing: 2px; color: #f5a425; font-weight: 700; font-size: 0.9rem;">Course Details</span>
-                  <h1 style="font-weight: 800; font-size: 2.8rem; margin-top: 10px; margin-bottom: 15px;">{{ course.title }}</h1>
-                  <span class="badge badge-warning text-dark font-weight-bold px-3 py-2" style="background-color: #f5a425; border-radius: 20px; font-size: 0.95rem;">{{ course.level }}</span>
+                  <span class="text-uppercase u-2f34d2">Course Details</span>
+                  <h1 class="u-d5abad">{{ course.title }}</h1>
+                  <span class="badge badge-warning text-dark font-weight-bold px-3 py-2 u-fb7555">{{ course.level }}</span>
               </div>
           </div>
       </div>
   </section>
 
   <!-- Course Content -->
-  <section class="section course-detail" style="padding: 80px 0; background-color: #ffffff;">
+  <section class="section course-detail u-210ccd">
     <div class="container">
       <div class="row">
         <!-- Main Description -->
         <div class="col-lg-8 mb-5">
-          <div class="course-main-card p-4 p-md-5 rounded shadow-sm" style="border: 1px solid #eaeaea;">
-            <div class="course-banner-img mb-4" style="height: 400px; overflow: hidden; border-radius: 10px;">
-              <img src="{% if course.image %}{{ course.image.url }}{% elif course.image_path %}{% static course.image_path %}{% else %}https://placehold.co/600x400?text=Course{% endif %}" alt="{{ course.title }}" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.src='https://placehold.co/600x400?text=Course'">
+          <div class="course-main-card p-4 p-md-5 rounded shadow-sm u-17d37c">
+            <div class="course-banner-img mb-4 u-d07020">
+              <img class="u-d6af02" src="{{ course.image_url|default:"https://placehold.co/600x400?text=Course" }}" alt="{{ course.title }}" onerror="this.src='https://placehold.co/600x400?text=Course'">
             </div>
 
-            <h2 style="color: #07244b; font-weight: 700; margin-bottom: 20px;">About this Program</h2>
-            <p style="color: #475569; font-size: 1.05rem; line-height: 1.8; margin-bottom: 30px; text-align: justify;">{{ course.description }}</p>
+            <h2 class="u-abd249">About this Program</h2>
+            <p class="u-aaa769">{{ course.description }}</p>
 
             <!-- Apply Now Button Directly After Description -->
             <div class="apply-after-description-action mb-5">
               {% if course.is_open %}
-              <a href="{% url 'apply' course_id=course.id %}" class="btn text-white font-weight-bold" style="background-color: #f5a425; border-radius: 30px; padding: 12px 35px; font-size: 1.1rem; transition: background-color 0.3s; box-shadow: 0 4px 15px rgba(245, 164, 37, 0.3); display: inline-block;" onmouseover="this.style.backgroundColor='#07244b';" onmouseout="this.style.backgroundColor='#f5a425';">
+              <a href="{% url 'apply' course_id=course.id %}" class="btn text-white font-weight-bold u-6ca5bc">
                 Apply Now <i class="fa fa-arrow-right ml-2"></i>
               </a>
               {% else %}
-              <button class="btn font-weight-bold text-white px-5 py-3" disabled style="background-color: #94a3b8; border-radius: 30px; font-size: 1.1rem; cursor: not-allowed; border: none; display: inline-block;">
+              <button class="btn font-weight-bold text-white px-5 py-3 u-0fd7a2" disabled>
                 Applications Closed
               </button>
               {% endif %}
             </div>
 
             <!-- School Fees Structure Section -->
-            <div class="fees-structure-section mt-5 p-4 rounded" style="background-color: #f8fafc; border-left: 5px solid #07244b;">
-              <h3 style="color: #07244b; font-weight: 700; font-size: 1.4rem; margin-bottom: 15px;"><i class="fa fa-money"></i> School Fees Structure</h3>
+            <div class="fees-structure-section mt-5 p-4 rounded u-9e6ca7">
+              <h3 class="u-3a0f7b"><i class="fa fa-money"></i> School Fees Structure</h3>
 
               {% if course.fees_structure_text %}
-              <div class="fees-text-info mb-4" style="white-space: pre-line; color: #475569; line-height: 1.7; font-size: 0.95rem;">
+              <div class="fees-text-info mb-4 u-24b7af">
                 {{ course.fees_structure_text }}
               </div>
               {% endif %}
 
               {% if course.fees_structure_pdf %}
               <div class="pdf-download-action">
-                <a href="{{ course.fees_structure_pdf.url }}" target="_blank" class="btn text-white font-weight-bold" style="background-color: #07244b; border-radius: 30px; padding: 10px 24px; font-size: 0.9rem; transition: background-color 0.3s;" onmouseover="this.style.backgroundColor='#956c34';" onmouseout="this.style.backgroundColor='#07244b';">
+                <a href="{{ course.fees_structure_pdf.url }}" target="_blank" class="btn text-white font-weight-bold u-93a857">
                   <i class="fa fa-file-pdf-o"></i> Download School Fees Structure PDF
                 </a>
               </div>
@@ -70,31 +70,31 @@
 
         <!-- Sidebar / Admission Meta -->
         <div class="col-lg-4">
-          <div class="admission-sidebar-card p-4 rounded shadow-sm" style="border: 1px solid #eaeaea; background-color: #f8fafc; position: sticky; top: 100px;">
-            <h4 style="color: #07244b; font-weight: 700; margin-bottom: 20px; border-bottom: 2px solid #f5a425; padding-bottom: 10px;">Admission Dashboard</h4>
+          <div class="admission-sidebar-card p-4 rounded shadow-sm u-8cb8dc">
+            <h4 class="u-2a162b">Admission Dashboard</h4>
 
-            <ul style="list-style: none; padding: 0; margin: 0 0 30px 0;">
-              <li class="d-flex justify-content-between py-3" style="border-bottom: 1px solid #e2e8f0;">
+            <ul class="u-c0e35d">
+              <li class="d-flex justify-content-between py-3 u-469b44">
                 <span class="text-muted"><i class="fa fa-graduation-cap"></i> Level:</span>
                 <span class="font-weight-bold text-dark">{{ course.level }}</span>
               </li>
-              <li class="d-flex justify-content-between py-3" style="border-bottom: 1px solid #e2e8f0;">
+              <li class="d-flex justify-content-between py-3 u-469b44">
                 <span class="text-muted"><i class="fa fa-calendar"></i> Intake status:</span>
                 {% if course.is_open %}
-                <span class="badge badge-success font-weight-bold px-3 py-1" style="background-color: #22c55e; color: #ffffff; border-radius: 10px;">OPEN</span>
+                <span class="badge badge-success font-weight-bold px-3 py-1 u-d9dae8">OPEN</span>
                 {% else %}
-                <span class="badge badge-danger font-weight-bold px-3 py-1" style="background-color: #ef4444; color: #ffffff; border-radius: 10px;">CLOSED</span>
+                <span class="badge badge-danger font-weight-bold px-3 py-1 u-1c6612">CLOSED</span>
                 {% endif %}
               </li>
             </ul>
 
             <!-- Apply Now Button -->
             {% if course.is_open %}
-            <a href="{% url 'apply' course_id=course.id %}" class="btn btn-block text-white font-weight-bold py-3" style="background-color: #956c34; border-radius: 30px; font-size: 1.1rem; transition: background-color 0.3s; box-shadow: 0 4px 15px rgba(149, 108, 52, 0.3);" onmouseover="this.style.backgroundColor='#07244b';" onmouseout="this.style.backgroundColor='#956c34';">
+            <a href="{% url 'apply' course_id=course.id %}" class="btn btn-block text-white font-weight-bold py-3 u-477f7c">
               Apply Now <i class="fa fa-arrow-right ml-1"></i>
             </a>
             {% else %}
-            <button class="btn btn-block font-weight-bold text-white py-3" disabled style="background-color: #94a3b8; border-radius: 30px; font-size: 1.1rem; cursor: not-allowed; border: none; width: 100%;">
+            <button class="btn btn-block font-weight-bold text-white py-3 u-ddf170" disabled>
               Applications Closed
             </button>
             {% endif %}

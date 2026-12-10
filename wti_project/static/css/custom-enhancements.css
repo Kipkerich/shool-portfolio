@@ -290,3 +290,24 @@
     box-shadow: none !important;
     transform: none !important;
 }
+
+
+/* --- Application form (two-step wizard) --- */
+  .apply-step-pill { padding: 8px 18px; border-radius: 30px; background: #e2e8f0; color: #64748b; font-weight: 600; font-size: 0.85rem; }
+.apply-step-pill.active { background: #07244b; color: #fff; }
+.apply-section { border: 0; padding: 0; margin: 0; }
+.apply-wizard .apply-section { display: none; }
+.apply-wizard .apply-section.active { display: block; }
+.apply-steps { display: none !important; }
+.apply-wizard .apply-steps { display: flex !important; }
+#prevStep { display: none; }
+.apply-wizard #prevStep { display: block; }
+/* without JavaScript both sections show, so the Next button is not needed */
+.apply-next-wrap { display: none; }
+.apply-wizard .apply-next-wrap { display: block; }
+
+/* Honeypot: invisible to people, tempting to bots (see HoneypotMixin) */
+.hp-field { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* Success page */
+.application-reference { font-size: 1.4rem; letter-spacing: 1px; color: #07244b; }

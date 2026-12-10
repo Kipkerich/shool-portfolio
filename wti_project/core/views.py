@@ -1,5 +1,7 @@
 import csv
+import logging
 
+from django.conf import settings
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.mail import send_mail
 from django.core.paginator import Paginator
@@ -8,8 +10,11 @@ from django.http import HttpResponse
 from django.shortcuts import render, get_object_or_404, redirect
 
 from .emails import send_application_email
-from .forms import NextOfKinForm, PersonalDetailsForm
+from .forms import ContactForm, NextOfKinForm, PersonalDetailsForm
 from .models import Blog, FAQ, Course, ApplicationSubmission
+
+logger = logging.getLogger(__name__)
+
 
 def home_view(request):
     blogs = Blog.objects.all()[:3]  # original static page had exactly 3 blogs on the home page
@@ -46,14 +51,14 @@ def apply_view(request, course_id):
         kin_form = NextOfKinForm(request.POST)
 
         if personal_form.is_valid() and kin_form.is_valid():
+            personal = {k: v for k, v in personal_form.cleaned_data.items() if k != 'website'}
             submission = ApplicationSubmission.objects.create(
-                course=course,
-                **personal_form.cleaned_data,
-                **kin_form.cleaned_data,
+                course=course, **personal, **kin_form.cleaned_data,
             )
             if send_application_email(submission):
                 submission.email_sent = True
                 submission.save(update_fields=['email_sent'])
+            request.session['last_application_ref'] = submission.reference
             return redirect('application_success', course_id=course.id)
     else:
         personal_form = PersonalDetailsForm()
@@ -69,7 +74,10 @@ def apply_view(request, course_id):
 
 def application_success_view(request, course_id):
     course = get_object_or_404(Course, id=course_id)
-    return render(request, 'core/application_success.html', {'course': course})
+    return render(request, 'core/application_success.html', {
+        'course': course,
+        'reference': request.session.get('last_application_ref'),
+    })
 
 def blog_view(request):
     blogs = Blog.objects.all()
@@ -77,36 +85,31 @@ def blog_view(request):
 
 def contact_view(request):
     if request.method == 'POST':
-        name = request.POST.get('name', '').strip()
-        phone_number = request.POST.get('phone_number', '').strip()
-        subject_input = request.POST.get('subject', '').strip()
-        message_input = request.POST.get('message', '').strip()
-
-        if not name or not phone_number or not subject_input or not message_input:
-            return render(request, 'core/contact.html', {
-                'error': 'All fields are required.'
-            })
-
-        # Build email content
-        subject = f"Contact Form Submission: {subject_input}"
-        body = f"Name: {name}\nPhone Number: {phone_number}\n\nMessage:\n{message_input}"
-        recipient_list = ['wamatraininginstitute@gmail.com']
-
-        try:
-            send_mail(
-                subject=subject,
-                message=body,
-                from_email='noreply@wamatraininginstitute.ac.ke',
-                recipient_list=recipient_list,
-                fail_silently=False,
+        form = ContactForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            body = (
+                f"Name: {data['name']}\nPhone Number: {data['phone_number']}\n\n"
+                f"Message:\n{data['message']}"
             )
-            return render(request, 'core/contact.html', {'success': True})
-        except Exception as e:
-            return render(request, 'core/contact.html', {
-                'error': f"An error occurred while sending your message: {str(e)}"
-            })
+            try:
+                send_mail(
+                    subject=f"Contact Form Submission: {data['subject']}",
+                    message=body,
+                    from_email=settings.DEFAULT_FROM_EMAIL,
+                    recipient_list=[settings.CONTACT_EMAIL],
+                    fail_silently=False,
+                )
+            except Exception:
+                logger.exception("Contact form email failed")
+                form.add_error(None, "We could not send your message right now. "
+                                     "Please try again shortly or call us on 0792082773.")
+            else:
+                # fresh, empty form + success banner
+                return render(request, 'core/contact.html', {'form': ContactForm(), 'success': True})
+        return render(request, 'core/contact.html', {'form': form})
 
-    return render(request, 'core/contact.html')
+    return render(request, 'core/contact.html', {'form': ContactForm()})
 
 
 # --- Staff-only: applications overview -------------------------------------
@@ -120,6 +123,7 @@ def _filtered_applications(request):
     if query:
         applications = applications.filter(
             Q(full_name__icontains=query)
+            | Q(reference__icontains=query)
             | Q(email__icontains=query)
             | Q(phone__icontains=query)
             | Q(national_id__icontains=query)
@@ -142,14 +146,14 @@ def application_list_view(request):
         response['Content-Disposition'] = 'attachment; filename="applications.csv"'
         writer = csv.writer(response)
         writer.writerow([
-            'Submitted', 'Course', 'Full name', 'Email', 'Phone', 'Date of birth',
-            'Gender', 'ID / birth cert no.', 'Residence', 'Next of kin',
+            'Reference', 'Submitted', 'Course', 'Full name', 'Email', 'Phone', 'Date of birth',
+            'Gender', 'KCSE grade', 'ID / birth cert no.', 'Residence', 'Next of kin',
             'Relationship', 'Kin phone', 'Kin email', 'Kin address',
         ])
         for a in applications:
             writer.writerow([_csv_safe(v) for v in (
-                a.submitted_at.strftime('%Y-%m-%d %H:%M'), a.course.title, a.full_name,
-                a.email, a.phone, a.date_of_birth, a.get_gender_display(), a.national_id,
+                a.reference, a.submitted_at.strftime('%Y-%m-%d %H:%M'), a.course.title, a.full_name,
+                a.email, a.phone, a.date_of_birth, a.get_gender_display(), a.kcse_grade, a.national_id,
                 a.address, a.kin_name, a.kin_relationship, a.kin_phone, a.kin_email,
                 a.kin_address,
             )])

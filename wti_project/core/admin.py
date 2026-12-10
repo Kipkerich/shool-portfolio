@@ -21,15 +21,15 @@ class ApplicationSettingsAdmin(admin.ModelAdmin):
 
 @admin.register(ApplicationSubmission)
 class ApplicationSubmissionAdmin(admin.ModelAdmin):
-    list_display = ('full_name', 'course', 'email', 'phone', 'submitted_at', 'email_sent')
-    list_filter = ('course', 'submitted_at', 'email_sent')
-    search_fields = ('full_name', 'email', 'phone', 'national_id', 'kin_name')
-    readonly_fields = ('submitted_at', 'email_sent')
+    list_display = ('reference', 'full_name', 'course', 'kcse_grade', 'email', 'phone', 'submitted_at', 'email_sent')
+    list_filter = ('course', 'kcse_grade', 'submitted_at', 'email_sent')
+    search_fields = ('reference', 'full_name', 'email', 'phone', 'national_id', 'kin_name')
+    readonly_fields = ('reference', 'submitted_at', 'email_sent')
     date_hierarchy = 'submitted_at'
     fieldsets = (
-        (None, {'fields': ('course', 'submitted_at', 'email_sent')}),
+        (None, {'fields': ('reference', 'course', 'submitted_at', 'email_sent')}),
         ('Personal details', {'fields': (
-            'full_name', 'email', 'phone', 'date_of_birth', 'gender', 'national_id', 'address')}),
+            'full_name', 'email', 'phone', 'date_of_birth', 'gender', 'national_id', 'address', 'kcse_grade')}),
         ('Next of kin', {'fields': (
             'kin_name', 'kin_relationship', 'kin_phone', 'kin_email', 'kin_address')}),
         ('Legacy data', {'fields': ('data',), 'classes': ('collapse',)}),

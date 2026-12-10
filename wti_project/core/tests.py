@@ -6,6 +6,7 @@ from django.test import override_settings
 from .models import Blog, FAQ, Course, ApplicationSettings, ApplicationSubmission
 import datetime
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class WTIPagesTestCase(TestCase):
     def setUp(self):
         # Create mock Blog posts
@@ -52,6 +53,7 @@ class WTIPagesTestCase(TestCase):
         'gender': 'male',
         'national_id': '12345678',
         'address': 'Ongata Rongai',
+        'kcse_grade': 'B+',
         'kin_name': 'Jane Doe',
         'kin_relationship': 'Mother',
         'kin_phone': '+254712345679',
@@ -94,11 +96,46 @@ class WTIPagesTestCase(TestCase):
 
     def test_application_saved_even_if_email_fails(self):
         with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend',
-                               EMAIL_HOST='localhost', EMAIL_PORT=1):
+                               EMAIL_HOST='localhost', EMAIL_PORT=1), self.assertLogs('core', 'ERROR'):
             response = self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
         self.assertEqual(response.status_code, 302)
         submission = ApplicationSubmission.objects.get(course=self.course)
         self.assertFalse(submission.email_sent)
+
+    def test_kcse_grade_is_compulsory(self):
+        data = dict(self.VALID_APPLICATION, kcse_grade='')
+        response = self.client.post(self._apply_url(), data=data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('kcse_grade', response.context['personal_form'].errors)
+        self.assertEqual(response.context['error_step'], 1)
+        self.assertEqual(ApplicationSubmission.objects.count(), 0)
+
+    def test_kcse_grade_must_be_a_real_grade(self):
+        data = dict(self.VALID_APPLICATION, kcse_grade='Z')
+        response = self.client.post(self._apply_url(), data=data)
+        self.assertIn('kcse_grade', response.context['personal_form'].errors)
+
+    def test_kcse_grade_saved_and_emailed(self):
+        self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
+        self.assertEqual(ApplicationSubmission.objects.get().kcse_grade, 'B+')
+        self.assertIn("KCSE mean grade: B+", mail.outbox[0].body)
+
+    def test_apply_honeypot_rejects_bots(self):
+        data = dict(self.VALID_APPLICATION, website='http://spam.example')
+        response = self.client.post(self._apply_url(), data=data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(ApplicationSubmission.objects.count(), 0)
+
+    def test_each_application_gets_a_unique_reference_shown_on_success_page(self):
+        r1 = self.client.post(self._apply_url(), data=self.VALID_APPLICATION, follow=True)
+        self.client.post(self._apply_url(), data=self.VALID_APPLICATION)
+        refs = list(ApplicationSubmission.objects.values_list('reference', flat=True))
+        self.assertEqual(len(set(refs)), 2)
+        self.assertRegex(refs[0], r'^WTI-\d{4}-[A-Z2-9]{6}$')
+        newest = ApplicationSubmission.objects.order_by('-id').first()
+        # success page of the first applicant shows their own reference
+        self.assertContains(r1, ApplicationSubmission.objects.order_by('id').first().reference)
+        self.assertIn(newest.reference, mail.outbox[1].subject)
 
     def test_apply_rejects_missing_next_of_kin(self):
         data = dict(self.VALID_APPLICATION, kin_name='', kin_phone='')
@@ -132,7 +169,6 @@ class WTIPagesTestCase(TestCase):
 
     def test_contact_form_submission_success(self):
         """Test that submitting the contact form sends an email and displays success."""
-        from django.core import mail
         form_data = {
             'name': 'Jane Doe',
             'phone_number': '0792082773',
@@ -161,7 +197,40 @@ class WTIPagesTestCase(TestCase):
         }
         response = self.client.post(reverse('contact'), data=form_data)
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, "All fields are required.")
+        self.assertContains(response, "This field is required.")
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_contact_form_validates_server_side(self):
+        bad = {'name': 'J', 'phone_number': 'call me', 'subject': 'Hi', 'message': 'short'}
+        response = self.client.post(reverse('contact'), data=bad)
+        self.assertEqual(response.status_code, 200)
+        form = response.context['form']
+        for field in ('name', 'phone_number', 'subject', 'message'):
+            self.assertIn(field, form.errors)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_contact_form_blocks_header_injection(self):
+        data = {'name': 'Jane', 'phone_number': '0792082773',
+                'subject': 'Hello\nBcc: victim@example.com', 'message': 'A valid message body.'}
+        response = self.client.post(reverse('contact'), data=data)
+        self.assertIn('subject', response.context['form'].errors)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_contact_honeypot_rejects_bots(self):
+        data = {'name': 'Bot Bot', 'phone_number': '0792082773', 'subject': 'Buy now',
+                'message': 'Cheap pills here, click now.', 'website': 'http://spam.example'}
+        response = self.client.post(reverse('contact'), data=data)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_contact_mail_failure_shows_generic_message(self):
+        data = {'name': 'Jane Doe', 'phone_number': '0792082773',
+                'subject': 'Inquiry', 'message': 'Hello, I would like more information.'}
+        with override_settings(EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend',
+                               EMAIL_HOST='localhost', EMAIL_PORT=1), self.assertLogs('core', 'ERROR'):
+            response = self.client.post(reverse('contact'), data=data)
+        self.assertContains(response, "could not send your message")
+        self.assertNotContains(response, "Connection refused")
 
     def test_homepage_contains_available_courses(self):
         """Test that the homepage context and template renders the available courses."""
@@ -196,12 +265,13 @@ class WTIPagesTestCase(TestCase):
         self.assertEqual(ApplicationSubmission.objects.filter(course=self.course).count(), 0)
 
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class ApplicationListTestCase(TestCase):
     def setUp(self):
         self.c1 = Course.objects.create(title="Phlebotomy", description="d")
         self.c2 = Course.objects.create(title="Health Support Services", description="d")
         base = dict(
-            email='a@example.com', phone='0712345678', date_of_birth=datetime.date(2001, 1, 1),
+            kcse_grade='C+', email='a@example.com', phone='0712345678', date_of_birth=datetime.date(2001, 1, 1),
             gender='female', national_id='1', address='Nairobi',
             kin_name='Kin', kin_relationship='Parent', kin_phone='0700000000',
         )
@@ -258,3 +328,29 @@ class ApplicationListTestCase(TestCase):
         ApplicationSettings.objects.create(notification_email='b@x.com')
         self.assertEqual(ApplicationSettings.objects.count(), 1)
         self.assertEqual(ApplicationSettings.load().notification_email, 'b@x.com')
+
+
+class ModelTidyTestCase(TestCase):
+    def test_courses_are_ordered_by_title(self):
+        Course.objects.create(title="Zoology", description="d")
+        Course.objects.create(title="Anatomy", description="d")
+        self.assertEqual([c.title for c in Course.objects.all()], ["Anatomy", "Zoology"])
+
+    def test_image_url_prefers_upload_then_static_then_blank(self):
+        course = Course(title="C", description="d")
+        self.assertEqual(course.image_url, "")
+        course.image_path = "images/course.jpg"
+        self.assertTrue(course.image_url.endswith("images/course.jpg"))
+
+    def test_image_fields_validate_as_images(self):
+        from django.db.models import ImageField
+        self.assertIsInstance(Course._meta.get_field('image'), ImageField)
+        self.assertIsInstance(Blog._meta.get_field('image'), ImageField)
+
+    def test_fee_pdf_must_be_pdf(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        course = Course(title="C", description="d",
+                        fees_structure_pdf=SimpleUploadedFile("fees.exe", b"x"))
+        from django.core.exceptions import ValidationError
+        with self.assertRaises(ValidationError):
+            course.full_clean()
