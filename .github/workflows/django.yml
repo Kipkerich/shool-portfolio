@@ -19,20 +19,24 @@ jobs:
     defaults:
       run:
         working-directory: wti_project   # manage.py lives here, not in the repo root
+    env:
+      # Throwaway values for CI only. Real secrets live on the server, never in git.
+      SECRET_KEY: ci-only-not-a-real-secret
+      ALLOWED_HOSTS: localhost,testserver
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version-file: .python-version   # single source of truth (3.12)
+          python-version-file: .python-version
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r ../requirements.txt
+          pip install -r ../requirements.txt "django-storages[s3]"
 
       - name: Check for missing migrations
         run: python manage.py makemigrations --check --dry-run
@@ -42,3 +46,16 @@ jobs:
 
       - name: Run tests
         run: python manage.py test
+
+      - name: Production configuration check
+        # Fails the build if the settings are not deployable with a complete production environment
+        env:
+          SECRET_KEY: ci-only-not-a-real-secret-but-long-enough-to-pass-the-deploy-check-1234567890
+          ALLOWED_HOSTS: example.ac.ke
+          EMAIL_HOST: smtp.example.com
+          EMAIL_HOST_USER: ci
+          USE_AWS: "True"
+          AWS_STORAGE_BUCKET_NAME: ci-bucket
+        run: |
+          python manage.py check --deploy --fail-level WARNING
+          python manage.py collectstatic --noinput
