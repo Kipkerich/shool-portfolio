@@ -1,0 +1,5 @@
+# Production extras: pip install -r requirements-prod.txt
+-r requirements.txt
+gunicorn>=22.0
+django-storages[s3]>=1.14
+mysqlclient>=2.2        # RDS MySQL; needs libmysqlclient-dev at build time
